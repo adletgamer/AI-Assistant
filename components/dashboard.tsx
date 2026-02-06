@@ -1,34 +1,36 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect, useCallback } from "react"
 import { RegisterForm } from "@/components/register-form"
 import { AnalysisCard } from "@/components/analysis-card"
 import { HistoryTimeline } from "@/components/history-timeline"
-
-// Datos simulados del analisis IA
-interface AnalysisData {
-  calidad: number
-  precio: number
-  tendencia: string
-  variedad: string
-  ubicacion: string
-}
-
-// Precios base segun variedad
-const preciosBase: Record<string, number> = {
-  Kent: 22.5,
-  Haden: 19.8,
-  Tommy: 17.2,
-}
+import type { Lote } from "@/lib/types"
 
 // Seccion principal del dashboard con las 3 columnas
 export function Dashboard() {
   const [isAnalyzing, setIsAnalyzing] = useState(false)
   const [showResults, setShowResults] = useState(false)
-  const [analysisData, setAnalysisData] = useState<AnalysisData | null>(null)
+  const [analysisData, setAnalysisData] = useState<Lote | null>(null)
+  const [lotes, setLotes] = useState<Lote[]>([])
+  const [error, setError] = useState<string | null>(null)
 
-  // Simulacion del analisis de IA
-  const handleAnalyze = (formData: {
+  const fetchLotes = useCallback(async () => {
+    try {
+      const res = await fetch("/api/lotes")
+      if (res.ok) {
+        const data = await res.json()
+        setLotes(data)
+      }
+    } catch {
+      setLotes([])
+    }
+  }, [])
+
+  useEffect(() => {
+    fetchLotes()
+  }, [fetchLotes])
+
+  const handleAnalyze = async (formData: {
     variedad: string
     ubicacion: string
     archivo: File | null
@@ -36,23 +38,57 @@ export function Dashboard() {
     setIsAnalyzing(true)
     setShowResults(true)
     setAnalysisData(null)
+    setError(null)
 
-    // Simular un delay de procesamiento de IA
-    setTimeout(() => {
-      const calidad = Math.floor(Math.random() * 20) + 80
-      const precioBase = preciosBase[formData.variedad] || 20
-      const precio =
-        Math.round((precioBase + (calidad / 100) * 5) * 100) / 100
+    try {
+      const analyzeFormData = new FormData()
+      analyzeFormData.set("variedad", formData.variedad)
+      analyzeFormData.set("ubicacion", formData.ubicacion)
+      if (formData.archivo) {
+        analyzeFormData.set("archivo", formData.archivo)
+      }
 
-      setAnalysisData({
-        calidad,
-        precio,
-        tendencia: `+${(Math.random() * 3 + 1).toFixed(1)}% vs. semana anterior`,
-        variedad: formData.variedad,
-        ubicacion: formData.ubicacion,
+      const analyzeRes = await fetch("/api/analyze", {
+        method: "POST",
+        body: analyzeFormData,
       })
+
+      if (!analyzeRes.ok) {
+        const err = await analyzeRes.json().catch(() => ({}))
+        throw new Error(err.error || "Error al analizar")
+      }
+
+      const analysis = await analyzeRes.json()
+
+      const lotesFormData = new FormData()
+      lotesFormData.set("variedad", formData.variedad)
+      lotesFormData.set("ubicacion", formData.ubicacion)
+      lotesFormData.set("calidad", String(analysis.calidad))
+      lotesFormData.set("precio", String(analysis.precio))
+      lotesFormData.set("tendencia", analysis.tendencia || "")
+      lotesFormData.set("explicacion", analysis.explicacion || "")
+      if (formData.archivo) {
+        lotesFormData.set("archivo", formData.archivo)
+      }
+
+      const lotesRes = await fetch("/api/lotes", {
+        method: "POST",
+        body: lotesFormData,
+      })
+
+      if (!lotesRes.ok) {
+        const err = await lotesRes.json().catch(() => ({}))
+        throw new Error(err.error || "Error al guardar lote")
+      }
+
+      const savedLote = await lotesRes.json()
+      setAnalysisData(savedLote)
+      await fetchLotes()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Error desconocido")
+    } finally {
       setIsAnalyzing(false)
-    }, 2500)
+    }
   }
 
   return (
@@ -67,6 +103,12 @@ export function Dashboard() {
         </p>
       </div>
 
+      {error && (
+        <div className="mb-6 rounded-lg border border-destructive/50 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          {error}
+        </div>
+      )}
+
       {/* Grid de 3 columnas */}
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Columna izquierda: Formulario */}
@@ -80,7 +122,7 @@ export function Dashboard() {
         />
 
         {/* Columna derecha: Historial */}
-        <HistoryTimeline />
+        <HistoryTimeline lotes={lotes} />
       </div>
     </section>
   )

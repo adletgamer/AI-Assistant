@@ -1,18 +1,11 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { QRCodeSVG } from "qrcode.react"
 import { QualityGauge } from "@/components/quality-gauge"
 import { MangoLoader } from "@/components/mango-loader"
 import { TrendingUp, Shield, QrCode } from "lucide-react"
-
-// Datos del analisis IA
-interface AnalysisData {
-  calidad: number
-  precio: number
-  tendencia: string
-  variedad: string
-  ubicacion: string
-}
+import type { Lote } from "@/lib/types"
 
 // Card de analisis IA en tiempo real - aparece solo tras hacer clic en "Analizar"
 export function AnalysisCard({
@@ -22,7 +15,7 @@ export function AnalysisCard({
 }: {
   isVisible: boolean
   isLoading: boolean
-  data: AnalysisData | null
+  data: Lote | null
 }) {
   const [displayPrice, setDisplayPrice] = useState(0)
   const [showQR, setShowQR] = useState(false)
@@ -81,6 +74,8 @@ export function AnalysisCard({
 
   if (!data) return null
 
+  const qrValue = data.qr_data || (typeof window !== "undefined" ? `${window.location.origin}/lote/${data.id}` : `/lote/${data.id}`)
+
   return (
     <div className="animate-scale-in rounded-xl border border-border bg-card p-6 shadow-sm">
       {/* Titulo */}
@@ -111,10 +106,19 @@ export function AnalysisCard({
       </div>
 
       {/* Tendencia */}
-      <div className="mb-4 flex items-center justify-center gap-2 text-sm text-mango-green">
-        <TrendingUp className="h-4 w-4" />
-        <span className="font-medium">{data.tendencia}</span>
-      </div>
+      {data.tendencia && (
+        <div className="mb-4 flex items-center justify-center gap-2 text-sm text-mango-green">
+          <TrendingUp className="h-4 w-4" />
+          <span className="font-medium">{data.tendencia}</span>
+        </div>
+      )}
+
+      {/* Explicacion IA */}
+      {data.explicacion && (
+        <div className="mb-4 rounded-lg bg-muted/50 p-3">
+          <p className="text-sm text-muted-foreground">{data.explicacion}</p>
+        </div>
+      )}
 
       {/* Badge de blockchain */}
       <div className="mb-4 flex justify-center">
@@ -145,23 +149,14 @@ export function AnalysisCard({
         Generar QR
       </button>
 
-      {/* QR simulado */}
+      {/* QR real */}
       {showQR && (
         <div className="mt-4 animate-fade-in flex flex-col items-center rounded-lg bg-muted/50 p-4">
-          <div className="mb-2 grid h-24 w-24 grid-cols-5 grid-rows-5 gap-0.5">
-            {Array.from({ length: 25 }).map((_, i) => (
-              <div
-                key={i}
-                className={`rounded-sm ${
-                  [0, 1, 2, 4, 5, 6, 10, 14, 18, 19, 20, 22, 23, 24].includes(i)
-                    ? "bg-foreground"
-                    : "bg-transparent"
-                }`}
-              />
-            ))}
+          <div className="mb-2 rounded-lg bg-white p-2">
+            <QRCodeSVG value={qrValue} size={128} level="M" />
           </div>
           <p className="text-xs text-muted-foreground">
-            QR generado con exito
+            Escanea para ver la ficha del lote
           </p>
         </div>
       )}
