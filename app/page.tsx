@@ -7,11 +7,9 @@ import { Dashboard } from "@/components/dashboard"
 import { Features } from "@/components/features"
 import { Footer } from "@/components/footer"
 
-// Pagina principal de MangoChain AI
 export default function Home() {
   const [isDark, setIsDark] = useState(false)
 
-  // Aplicar clase dark al elemento html
   useEffect(() => {
     const root = document.documentElement
     if (isDark) {
